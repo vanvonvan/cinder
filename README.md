@@ -86,6 +86,8 @@ cd Cinder-*-linux-*/
 
 Cinder needs a desktop with OpenGL, which nearly all have. Without working sound it plays silently.
 
+<sub>Tested on an Apple Silicon Mac, with the Intel version run through Rosetta, and on Debian 13 in a virtual machine: the ARM version with sound, and the x86-64 version under emulation.</sub>
+
 ## Build it yourself
 
 You need [Go](https://go.dev/dl) 1.27 or newer and `make`. On a Mac, `brew install go` and
