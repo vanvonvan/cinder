@@ -70,10 +70,15 @@ func justPressed(keys ...ebiten.Key) bool {
 	return false
 }
 
+// cursor is where the mouse is, in screen pixels. Tests replace it.
+var cursor = ebiten.CursorPositionF
+
 // keys reads this tick's input.
 func (a *App) keys() Keys {
-	mx, my := ebiten.CursorPosition()
-	sx, sy := float64(mx)*a.scale, float64(my)*a.scale
+	// With LayoutF giving every device pixel, the cursor is already in those
+	// pixels: it must not be scaled again.
+	sx, sy := cursor()
+	mx, my := int(sx), int(sy)
 	wx, wy := a.r.ToWorld(sx, sy)
 	typing := a.f.screen == scSeed
 	k := Keys{
@@ -82,8 +87,9 @@ func (a *App) keys() Keys {
 		Left:    justPressed(ebiten.KeyArrowLeft) || !typing && justPressed(ebiten.KeyA),
 		Right:   justPressed(ebiten.KeyArrowRight) || !typing && justPressed(ebiten.KeyD),
 		Confirm: justPressed(ebiten.KeyEnter, ebiten.KeyNumpadEnter) || !typing && justPressed(ebiten.KeySpace),
-		Back:    justPressed(ebiten.KeyEscape) || !typing && justPressed(ebiten.KeyP),
-		Mute:    !typing && justPressed(ebiten.KeyM),
+		Back:    justPressed(ebiten.KeyEscape) || !typing && justPressed(ebiten.KeyP) && !a.f.binds.uses("P"),
+		Mute:    !typing && justPressed(ebiten.KeyM) && !a.f.binds.uses("M"),
+		Pressed: justPressedNames(),
 		Full: justPressed(ebiten.KeyF11) ||
 			pressed(ebiten.KeyAlt) && justPressed(ebiten.KeyEnter) ||
 			pressed(ebiten.KeyMeta) && pressed(ebiten.KeyControl) && justPressed(ebiten.KeyF),
@@ -110,15 +116,17 @@ func (a *App) keys() Keys {
 		k.Click = k.Click || inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight)
 	}
 	a.lastMX, a.lastMY = mx, my
+	b := a.f.binds
+	cmd := pressed(ebiten.KeyMeta) // ⌘Q quits; it mustn't also throw
 	k.Play = game.Input{
-		Up:    pressed(ebiten.KeyW, ebiten.KeyArrowUp),
-		Down:  pressed(ebiten.KeyS, ebiten.KeyArrowDown),
-		Left:  pressed(ebiten.KeyA, ebiten.KeyArrowLeft),
-		Right: pressed(ebiten.KeyD, ebiten.KeyArrowRight),
+		Up:    b.held(actUp),
+		Down:  b.held(actDown),
+		Left:  b.held(actLeft),
+		Right: b.held(actRight),
 		AimX:  wx, AimY: wy,
-		Drill: ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft),
-		Throw: inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) || justPressed(ebiten.KeyQ) && !pressed(ebiten.KeyMeta, ebiten.KeyControl),
-		Frost: pressed(ebiten.KeyE, ebiten.KeyShiftLeft, ebiten.KeyShiftRight),
+		Drill: b.held(actDrill),
+		Throw: b.hit(actThrow) && !cmd,
+		Frost: b.held(actFrost),
 	}
 	return k
 }
@@ -134,6 +142,13 @@ func (a *App) Update() error {
 	if ebiten.IsWindowBeingClosed() || pressed(ebiten.KeyMeta) && justPressed(ebiten.KeyQ) {
 		a.close()
 		return ebiten.Termination
+	}
+	// The green window button changes full screen too: follow it.
+	if full := ebiten.IsFullscreen(); full != a.full {
+		a.full = full
+		a.f.fullWant = full
+		a.f.st.Fullscreen = full
+		a.f.save()
 	}
 	return a.advance(a.keys())
 }

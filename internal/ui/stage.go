@@ -11,7 +11,7 @@ import (
 )
 
 // Stages are the screens the screenshot tool can set up.
-var Stages = []string{"title", "help", "play", "pause", "shop", "over", "best", "seed"}
+var Stages = []string{"title", "help", "play", "pause", "shop", "over", "best", "seed", "controls"}
 
 // Stage sets up a screen by playing a short script with no saving, and
 // draws it into dst. It is for screenshots.
@@ -92,6 +92,13 @@ func Stage(name string, dst *ebiten.Image) error {
 		}
 		f.go_(scBest)
 		run(60, on)
+	case "controls":
+		f.binds.set(actThrow, 1, "F")
+		f.back = scTitle
+		f.go_(scControls)
+		f.sel = int(actFrost)*2 + 1
+		run(30, on)
+		f.capture = int(actFrost)*2 + 1
 	case "seed":
 		f.go_(scSeed)
 		run(40, Keys{})

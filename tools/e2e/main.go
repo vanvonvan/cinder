@@ -158,8 +158,8 @@ func (h *host) play() error {
 	if muted := h.loudness(); muted > 0.001 {
 		return fmt.Errorf("muted, the game should be silent; loudness %.4f", muted)
 	}
-	// Abandon the run from the pause menu: it is the fifth row.
-	for range 4 {
+	// Abandon the run from the pause menu: it is the sixth row.
+	for range 5 {
 		h.key(ebiten.KeyArrowDown)
 	}
 	h.key(ebiten.KeyEnter)

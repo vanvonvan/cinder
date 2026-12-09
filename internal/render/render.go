@@ -110,6 +110,9 @@ func (r *Renderer) ToScreen(x, y float64) (float64, float64) {
 	return (x-r.CamX)*s + r.shakeX, (y-r.CamY)*s + r.shakeY
 }
 
+// Resize sets the screen size before anything is drawn, for tests.
+func (r *Renderer) Resize(w, h int) { r.resize(w, h) }
+
 // viewRows is how many rows of cells the screen shows.
 func (r *Renderer) viewRows() int {
 	if r.screenW == 0 {

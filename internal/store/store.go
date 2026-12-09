@@ -28,16 +28,19 @@ type Result struct {
 
 // Data is everything that is saved.
 type Data struct {
-	Version    int      `json:"version"`
-	Volume     float64  `json:"volume"` // 0 to 1
-	Muted      bool     `json:"muted"`
-	Fullscreen bool     `json:"fullscreen"`
-	Width      int      `json:"width,omitempty"`
-	Height     int      `json:"height,omitempty"`
-	SeenHelp   bool     `json:"seenHelp"`
-	Runs       int      `json:"runs"`  // runs finished
-	Best       []Result `json:"best"`  // the ten best, best first
-	Daily      []Result `json:"daily"` // the best daily descent of each recent day
+	Version    int     `json:"version"`
+	Volume     float64 `json:"volume"` // 0 to 1
+	Muted      bool    `json:"muted"`
+	Fullscreen bool    `json:"fullscreen"`
+	Width      int     `json:"width,omitempty"`
+	Height     int     `json:"height,omitempty"`
+	SeenHelp   bool    `json:"seenHelp"`
+	// Controls maps each action to up to two keys or mouse buttons, by name.
+	// Missing actions use the defaults.
+	Controls map[string][]string `json:"controls,omitempty"`
+	Runs     int                 `json:"runs"`  // runs finished
+	Best     []Result            `json:"best"`  // the ten best, best first
+	Daily    []Result            `json:"daily"` // the best daily descent of each recent day
 }
 
 const version = 1

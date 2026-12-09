@@ -19,7 +19,8 @@ type Keys struct {
 	Number                int // 1 to 9 just pressed, or 0
 	Typed                 []rune
 	Erase                 bool
-	MX, MY                float64 // the mouse, in screen pixels
+	Pressed               []string // every key and mouse button that went down, by name
+	MX, MY                float64  // the mouse, in screen pixels
 	Moved, Click          bool
 	Focused               bool
 	Play                  game.Input
@@ -36,6 +37,7 @@ const (
 	scBest
 	scHelp
 	scSeed
+	scControls
 )
 
 // What a menu row does.
@@ -56,7 +58,10 @@ const (
 	idStart
 	idRepair
 	idNext
-	idPart // idPart + a part
+	idControls
+	idReset
+	idPart       // idPart + a part
+	idBind = 100 // idBind + action*2 + slot
 )
 
 type rect struct{ x, y, w, h float64 }
@@ -103,10 +108,15 @@ type flow struct {
 	fullWant bool   // whether the window should be full screen
 	saveErr  string // shown once on the title
 	banner   int    // ticks since a depth began, for its title card
+
+	binds   binds
+	capture int    // the control slot waiting for a key, or -1
+	refused string // a key that can't be given to an action, shown briefly
 }
 
 func newFlow(st *store.Store, now func() time.Time, newSeed func() uint64) *flow {
-	f := &flow{st: st, now: now, newSeed: newSeed, w: 1440, h: 900, fullWant: st.Fullscreen}
+	f := &flow{st: st, now: now, newSeed: newSeed, w: 1440, h: 900, fullWant: st.Fullscreen,
+		binds: loadBinds(st.Controls), capture: -1}
 	f.scenery = game.NewScenery(0xC1D3, 6)
 	return f
 }
@@ -128,7 +138,7 @@ func (f *flow) scene() *game.Run {
 	switch f.screen {
 	case scTitle, scBest, scSeed:
 		return f.scenery
-	case scHelp:
+	case scHelp, scControls:
 		if f.run == nil || f.back == scTitle {
 			return f.scenery
 		}
@@ -177,6 +187,9 @@ func (f *flow) start(seed uint64, daily bool) {
 // update plays one tick.
 func (f *flow) update(k Keys) {
 	f.ticks++
+	if f.screen == scControls && f.capture >= 0 {
+		k.Mute, k.Full = false, false // the key is for the control being set
+	}
 	if k.Mute {
 		f.st.Muted = !f.st.Muted
 		f.save()
@@ -195,6 +208,9 @@ func (f *flow) update(k Keys) {
 		return
 	case scSeed:
 		f.typeSeed(k)
+	case scControls:
+		f.controls(k)
+		return
 	case scHelp:
 		if k.Confirm || k.Back || k.Click {
 			if f.back == scPlay {
@@ -337,6 +353,90 @@ func (f *flow) menu(k Keys) {
 	}
 }
 
+// controls runs the screen where actions get their keys.
+func (f *flow) controls(k Keys) {
+	items := f.items()
+	nb := int(numActions) * 2 // the slots come first, then Reset and Back
+	if f.capture >= 0 {
+		if len(k.Pressed) == 0 {
+			return
+		}
+		name := k.Pressed[0]
+		switch {
+		case name == "Escape":
+		case validBind(name):
+			f.binds.set(action(f.capture/2), f.capture%2, name)
+			f.st.Controls = f.binds.save()
+			f.save()
+			f.refused = ""
+		default:
+			f.refused = name
+			return // keep waiting for a key that can be used
+		}
+		f.capture = -1
+		return
+	}
+	f.sel = max(0, min(f.sel, len(items)-1))
+	if k.Moved {
+		for i, it := range items {
+			if it.r.has(k.MX, k.MY) {
+				f.sel = i
+			}
+		}
+	}
+	switch {
+	case k.Up:
+		if f.sel >= nb {
+			f.sel = nb - 2 + (f.sel - nb)
+		} else if f.sel >= 2 {
+			f.sel -= 2
+		}
+	case k.Down:
+		if f.sel < nb-2 {
+			f.sel += 2
+		} else if f.sel < nb {
+			f.sel = nb + f.sel%2
+		}
+	case k.Left, k.Right:
+		f.sel ^= 1 // the other slot, or between Reset and Back
+	}
+	use := k.Confirm
+	if k.Click {
+		use = false
+		for i, it := range items {
+			if it.r.has(k.MX, k.MY) {
+				f.sel, use = i, true
+			}
+		}
+	}
+	id := items[f.sel].id
+	clear := k.Erase
+	for _, n := range k.Pressed {
+		clear = clear || n == "Delete"
+	}
+	switch {
+	case clear && id >= idBind:
+		b := id - idBind
+		if f.binds.clear(action(b/2), b%2) {
+			f.st.Controls = f.binds.save()
+			f.save()
+		}
+	case k.Back:
+		f.go_(f.back)
+		f.sel = map[screen]int{scTitle: 5, scPause: 4}[f.back]
+	case use && id >= idBind:
+		f.capture = id - idBind
+		f.refused = ""
+	case use && id == idReset:
+		f.binds = defaultBinds()
+		f.st.Controls = nil
+		f.save()
+	case use && id == idBack:
+		f.go_(f.back)
+		f.sel = map[screen]int{scTitle: 5, scPause: 4}[f.back]
+	}
+}
+
 // escape is what the Escape key does on each screen.
 func (f *flow) escape() {
 	switch f.screen {
@@ -374,6 +474,10 @@ func (f *flow) act(id int, k Keys) {
 	case id == idHelp:
 		f.back = f.screen
 		f.go_(scHelp)
+	case id == idControls:
+		f.back = f.screen
+		f.capture = -1
+		f.go_(scControls)
 	case id == idQuit:
 		f.quit = true
 	case id == idResume:
@@ -421,10 +525,10 @@ func (f *flow) items() []item {
 	k := f.k()
 	switch f.screen {
 	case scTitle:
-		ids := []int{idDescend, idDaily, idSeed, idBest, idHelp, idQuit}
+		ids := []int{idDescend, idDaily, idSeed, idBest, idHelp, idControls, idQuit}
 		return column(f.w*0.085, f.h*0.53, 380*k, 44*k, ids...)
 	case scPause:
-		ids := []int{idResume, idSound, idFull, idHelp, idAbandon}
+		ids := []int{idResume, idSound, idFull, idHelp, idControls, idAbandon}
 		p := f.pausePanel()
 		return column(p.x+48*k, p.y+120*k, p.w-96*k, 46*k, ids...)
 	case scShop:
@@ -452,6 +556,21 @@ func (f *flow) items() []item {
 	case scBest:
 		p := f.bestPanel()
 		return []item{{id: idBack, r: rect{p.x + p.w/2 - 120*k, p.y + p.h - 84*k, 240 * k, 50 * k}}}
+	case scControls:
+		p := f.controlsPanel()
+		var out []item
+		for a := range numActions {
+			y := p.y + 150*k + float64(a)*50*k
+			for sl := range 2 {
+				x := p.x + p.w - 48*k - float64(2-sl)*170*k + float64(sl)*10*k
+				out = append(out, item{id: idBind + int(a)*2 + sl, r: rect{x, y, 160 * k, 42 * k}})
+			}
+		}
+		bw := (p.w - 96*k - 16*k) / 2
+		y := p.y + p.h - 92*k
+		out = append(out, item{id: idReset, r: rect{p.x + 48*k, y, bw, 52 * k}},
+			item{id: idBack, r: rect{p.x + 48*k + bw + 16*k, y, bw, 52 * k}})
+		return out
 	case scSeed:
 		p := f.seedPanel()
 		bw := (p.w - 96*k - 16*k) / 2
@@ -480,9 +599,10 @@ func (f *flow) panel(w, h float64) rect {
 	return rect{(f.w - w) / 2, (f.h - h) / 2, w, h}
 }
 
-func (f *flow) pausePanel() rect { return f.panel(520, 420) }
-func (f *flow) shopPanel() rect  { return f.panel(760, 690) }
-func (f *flow) overPanel() rect  { return f.panel(640, 520) }
-func (f *flow) bestPanel() rect  { return f.panel(760, 720) }
-func (f *flow) seedPanel() rect  { return f.panel(560, 320) }
-func (f *flow) helpPanel() rect  { return f.panel(900, 580) }
+func (f *flow) pausePanel() rect    { return f.panel(520, 470) }
+func (f *flow) controlsPanel() rect { return f.panel(760, 700) }
+func (f *flow) shopPanel() rect     { return f.panel(760, 690) }
+func (f *flow) overPanel() rect     { return f.panel(640, 520) }
+func (f *flow) bestPanel() rect     { return f.panel(760, 720) }
+func (f *flow) seedPanel() rect     { return f.panel(560, 320) }
+func (f *flow) helpPanel() rect     { return f.panel(900, 580) }

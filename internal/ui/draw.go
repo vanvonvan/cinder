@@ -139,6 +139,13 @@ func (a *App) drawScreens(dst *ebiten.Image) {
 	case scSeed:
 		a.drawSide(dst, k, 0.75)
 		a.drawSeed(dst, k)
+	case scControls:
+		if f.scene() == f.scenery {
+			a.drawSide(dst, k, 0.75)
+		} else {
+			shade(dst, 0.5)
+		}
+		a.drawControls(dst, k)
 	case scHelp:
 		if f.scene() == f.scenery {
 			a.drawSide(dst, k, 0.6)
@@ -169,7 +176,7 @@ func (a *App) drawTitle(dst *ebiten.Image, k float64) {
 	today := store.Today(f.now())
 	labels := map[int]string{
 		idDescend: "Descend", idDaily: "Daily descent", idSeed: "Play a seed",
-		idBest: "Best runs", idHelp: "How to play", idQuit: "Quit",
+		idBest: "Best runs", idHelp: "How to play", idControls: "Controls", idQuit: "Quit",
 	}
 	for i, it := range f.items() {
 		chosen := i == f.sel
@@ -244,12 +251,12 @@ func (a *App) drawHUD(dst *ebiten.Image, k float64) {
 			vector.StrokeCircle(dst, float32(x), float32(by-24*k), float32(5*k), float32(k), alpha(cMuted, 0.5), true)
 		}
 	}
-	drawCaps(dst, "Charges · Q", cx-40*k, by, 10*k, right, cMuted)
+	drawCaps(dst, "Charges · "+f.binds.short(actThrow), cx-40*k, by, 10*k, right, cMuted)
 	fw := 150 * k
 	fr := d.Frost / math.Max(1, r.Up.MaxFrost())
 	fill(dst, rect{cx + 40*k, by - 27*k, fw, 6 * k}, alpha(cMuted, 0.2))
 	fill(dst, rect{cx + 40*k, by - 27*k, fw * fr, 6 * k}, cFrost)
-	drawCaps(dst, "Frost · E", cx+40*k, by, 10*k, left, cMuted)
+	drawCaps(dst, "Frost · "+f.binds.short(actFrost), cx+40*k, by, 10*k, left, cMuted)
 	// Hull and heat, under the drone.
 	if r.State == game.Playing || r.State == game.Cleared {
 		sx, sy := a.r.ToScreen(d.X, d.Y)
@@ -370,6 +377,8 @@ func (a *App) drawPause(dst *ebiten.Image, k float64) {
 			label, value = "Full screen", map[bool]string{true: "on", false: "off"}[f.fullWant]
 		case idHelp:
 			label = "How to play"
+		case idControls:
+			label = "Controls"
 		case idAbandon:
 			label = "Abandon this run"
 		}
@@ -584,14 +593,65 @@ func (a *App) drawSeed(dst *ebiten.Image, k float64) {
 	}
 }
 
-// The controls, shown on the first run and from the menus.
-var controls = []struct{ keys, does string }{
-	{"W A S D  or  arrows", "Fly. Up is the main thruster."},
-	{"Mouse", "Aim the lamp and the tools."},
-	{"Left button", "Drill dirt, sand, ice, wood and moss. Gold embers pay for upgrades."},
-	{"Right button  or  Q", "Throw a charge. It breaks rock and sets gas and oil alight."},
-	{"E  or  Shift", "Spray frost: water freezes, lava turns to glass, fire and wisps go out."},
-	{"Esc", "Pause.   M  mute.   F11  full screen."},
+// helpRows are the controls, in the player's own keys.
+func (b binds) helpRows() []struct{ keys, does string } {
+	fly := b.short(actUp) + " " + b.short(actLeft) + " " + b.short(actDown) + " " + b.short(actRight)
+	if alt := []string{b[actUp][1], b[actLeft][1], b[actDown][1], b[actRight][1]}; alt[0] != "" && alt[1] != "" && alt[2] != "" && alt[3] != "" {
+		fly += "  or  " + bindLabel(alt[0]) + " " + bindLabel(alt[1]) + " " + bindLabel(alt[2]) + " " + bindLabel(alt[3])
+	}
+	return []struct{ keys, does string }{
+		{fly, "Fly. Up is the main thruster."},
+		{"Mouse", "Aim the lamp and the tools."},
+		{b.label(actDrill), "Drill dirt, sand, ice, wood and moss. Gold embers pay for upgrades."},
+		{b.label(actThrow), "Throw a charge. It breaks rock and sets gas and oil alight."},
+		{b.label(actFrost), "Spray frost: water freezes, lava turns to glass, fire and wisps go out."},
+		{"Esc", "Pause.   M  mute.   F11  full screen.   Change keys in Controls."},
+	}
+}
+
+func (a *App) drawControls(dst *ebiten.Image, k float64) {
+	f := a.f
+	p := f.controlsPanel()
+	glass(dst, p, k)
+	drawCaps(dst, "Controls", p.x+48*k, p.y+52*k, 12*k, left, cGold)
+	drawText(dst, "Choose a slot, then press a key or click", p.x+46*k, p.y+100*k, 34*k, serif, left, cInk)
+	for i, it := range f.items() {
+		chosen := i == f.sel
+		if it.id >= idBind {
+			b := it.id - idBind
+			act, slot := action(b/2), b%2
+			if slot == 0 {
+				drawText(dst, actionLabels[act], p.x+48*k, it.r.y+it.r.h/2+8*k, 22*k, serif, left, alpha(cInk, 0.85+0.15*b2f(chosen)))
+			}
+			waiting := f.capture == b
+			fill(dst, it.r, color.NRGBA{0, 0, 0, 90})
+			edge := alpha(cMuted, 0.3)
+			if chosen {
+				edge = alpha(cGold, 0.8)
+				fill(dst, it.r, alpha(cGold, 0.08))
+			}
+			vector.StrokeRect(dst, float32(it.r.x), float32(it.r.y), float32(it.r.w), float32(it.r.h), float32(math.Max(1, k)), edge, false)
+			label, c := bindLabel(f.binds[act][slot]), cInk
+			if f.binds[act][slot] == "" {
+				c = cFaint
+			}
+			if waiting {
+				label, c = "Press a key…", alpha(cGold, 0.6+0.4*math.Sin(float64(f.ticks)*0.15))
+			}
+			drawText(dst, label, it.r.x+it.r.w/2, it.r.y+it.r.h/2+6*k, 17*k, sans, center, c)
+			continue
+		}
+		label := map[int]string{idReset: "Reset to defaults", idBack: "Back"}[it.id]
+		button(dst, it, label, chosen, false, k)
+	}
+	hint := "Enter or click to change  ·  Delete to clear a slot  ·  Esc to go back"
+	if f.capture >= 0 {
+		hint = "Press the key or mouse button to use  ·  Esc to cancel"
+		if f.refused != "" {
+			hint = bindLabel(f.refused) + " is kept for the menus. Choose another key."
+		}
+	}
+	drawText(dst, hint, p.x+p.w/2, p.y+p.h-118*k, 14*k, sans, center, cFaint)
 }
 
 func (a *App) drawHelp(dst *ebiten.Image, k float64) {
@@ -607,7 +667,7 @@ func (a *App) drawHelp(dst *ebiten.Image, k float64) {
 		y += 24 * k
 	}
 	y += 24 * k
-	for _, c := range controls {
+	for _, c := range f.binds.helpRows() {
 		drawCaps(dst, c.keys, p.x+56*k, y, 11*k, left, cGold)
 		drawText(dst, c.does, p.x+300*k, y+1*k, 17*k, sans, left, cInk)
 		y += 44 * k

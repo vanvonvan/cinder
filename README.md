@@ -122,6 +122,9 @@ is too hard to drill: blast it, or find a way round. Gold embers in the walls pa
 | F11, or Ctrl ⌘ F | Full screen |
 | 1 to 6 | Buy a part, in the workshop |
 
+Every action can be given other keys or mouse buttons, two each, under **Controls** on the title or in
+the pause menu. Your choices are saved, and the help and the screen show your keys.
+
 Your score is a thousand for each depth reached, plus every ember found.
 
 ## Uninstall
