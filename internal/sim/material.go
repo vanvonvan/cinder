@@ -53,31 +53,32 @@ type Props struct {
 	Heat     float32 // a temperature it keeps itself at (lava, fire), or 0
 	Life     uint8   // vapours and fire live this many steps on average, 0 = forever
 	Glow     float32 // light it gives out, 0 to 1
+	Hard     float32 // how much a blast needs to break it, 0 to 1; above 1 it never breaks
 }
 
 // Table of every material, indexed by Mat.
 var Table = [numMats]Props{
 	Empty: {Name: "air", Kind: Blank, Conduct: 0.02},
-	Rock:  {Name: "rock", Kind: Static, Density: 100, Conduct: 0.05},
-	Dirt:  {Name: "dirt", Kind: Static, Density: 100, Diggable: true, Conduct: 0.04},
-	Sand:  {Name: "sand", Kind: Powder, Density: 16, Diggable: true, Conduct: 0.05, Melt: 1400, MeltTo: Lava},
+	Rock:  {Name: "rock", Kind: Static, Density: 100, Conduct: 0.05, Hard: 0.55},
+	Dirt:  {Name: "dirt", Kind: Static, Density: 100, Diggable: true, Conduct: 0.04, Hard: 0.15},
+	Sand:  {Name: "sand", Kind: Powder, Density: 16, Diggable: true, Conduct: 0.05, Melt: 1400, MeltTo: Lava, Hard: 0.05},
 	Water: {Name: "water", Kind: Liquid, Density: 10, Spread: 5, Conduct: 0.25,
 		Melt: 100, MeltTo: Steam, Freeze: -5, FreezeTo: Ice},
 	Oil: {Name: "oil", Kind: Liquid, Density: 8, Spread: 3, Conduct: 0.1, Ignite: 220},
 	Lava: {Name: "lava", Kind: Liquid, Density: 14, Spread: 1, Conduct: 0.2,
 		Heat: 1200, Freeze: 700, FreezeTo: Stone, Glow: 1},
-	Stone: {Name: "obsidian", Kind: Static, Density: 100, Conduct: 0.1, Melt: 1100, MeltTo: Lava},
+	Stone: {Name: "obsidian", Kind: Static, Density: 100, Conduct: 0.1, Melt: 1100, MeltTo: Lava, Hard: 0.75},
 	Ice: {Name: "ice", Kind: Static, Density: 100, Diggable: true, Conduct: 0.2,
-		Melt: 2, MeltTo: Water},
+		Melt: 2, MeltTo: Water, Hard: 0.25},
 	Steam: {Name: "steam", Kind: Vapour, Density: 0.6, Spread: 3, Conduct: 0.1,
 		Freeze: 60, FreezeTo: Water, Life: 240},
 	Gas: {Name: "gas", Kind: Vapour, Density: 0.8, Spread: 2, Conduct: 0.05, Ignite: 150, Life: 0},
 	Fire: {Name: "fire", Kind: Vapour, Density: 0.3, Spread: 1, Conduct: 0.6, Heat: 900,
 		Life: 22, Glow: 0.9},
 	Smoke: {Name: "smoke", Kind: Vapour, Density: 0.5, Spread: 2, Conduct: 0.02, Life: 120},
-	Wood:  {Name: "wood", Kind: Static, Density: 100, Diggable: true, Conduct: 0.03, Ignite: 300},
-	Ember: {Name: "ember", Kind: Static, Density: 100, Conduct: 0.05, Glow: 0.55},
-	Ash:   {Name: "ash", Kind: Powder, Density: 6, Diggable: true, Conduct: 0.03},
+	Wood:  {Name: "wood", Kind: Static, Density: 100, Diggable: true, Conduct: 0.08, Ignite: 300, Hard: 0.25},
+	Ember: {Name: "ember", Kind: Static, Density: 100, Conduct: 0.05, Glow: 0.55, Hard: 2},
+	Ash:   {Name: "ash", Kind: Powder, Density: 6, Diggable: true, Conduct: 0.03, Hard: 0.01},
 }
 
 // P returns the properties of m.

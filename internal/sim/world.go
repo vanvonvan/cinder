@@ -157,6 +157,11 @@ func (w *World) update(x, y int) {
 		}
 		c.Life--
 	}
+	m := c.Mat
+	w.react(x, y)
+	if c.Mat != m {
+		return // it became something else
+	}
 	switch p.Kind {
 	case Powder:
 		w.fall(x, y, p, false)
@@ -166,9 +171,11 @@ func (w *World) update(x, y int) {
 		}
 		w.spread(x, y, p, 0)
 	case Vapour:
+		if m == Fire && (w.fuelNear(x, y) || !w.chance(0.5)) {
+			return // flames cling to what they burn
+		}
 		w.rise(x, y, p)
 	}
-	w.react(x, y)
 }
 
 // canEnter reports whether a grain with density d may swap into x, y,
@@ -292,6 +299,16 @@ func (w *World) rise(x, y int, p *Props) {
 	w.spread(x, y, p, 0)
 }
 
+// fuelNear reports whether something that burns touches x, y.
+func (w *World) fuelNear(x, y int) bool {
+	for _, d := range around {
+		if w.At(x+d[0], y+d[1]).P().Ignite != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // expire ends a short-lived grain.
 func (w *World) expire(x, y int) {
 	c := w.Cell(x, y)
@@ -305,7 +322,7 @@ func (w *World) expire(x, y int) {
 		}
 	case Steam:
 		if w.chance(0.5) {
-			w.Set(x, y, Water)
+			w.Set(x, y, Water) // condensed, and cool again
 			return
 		}
 		w.Set(x, y, Empty)
