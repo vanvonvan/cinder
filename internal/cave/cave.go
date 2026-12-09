@@ -40,6 +40,7 @@ type Recipe struct {
 	Dirt                        float64 // share of the solid ground that is diggable
 	Water, Oil, Lava, Gas, Sand int     // pockets of each
 	Ice, Roots, Veins           int
+	Moss                        float64 // how much of the cave walls glow
 }
 
 // RecipeFor gives the mix for a depth from 1 to Deepest.
@@ -57,6 +58,7 @@ func RecipeFor(depth int) Recipe {
 		Ice:   max(0, 4-depth/2),
 		Roots: max(0, 8-depth),
 		Veins: 16 + depth,
+		Moss:  1.05 - 0.07*d,
 	}
 }
 
@@ -131,6 +133,7 @@ func build(depth int, seed, try uint64) *Level {
 	for range g.r.Veins {
 		g.vein()
 	}
+	g.moss()
 	g.walls()
 	return l
 }
@@ -181,7 +184,7 @@ func (g *gen) ends() {
 	l := g.l
 	l.StartX = 40 + g.intn(W-80)
 	l.StartY = 18
-	g.blob(l.StartX, l.StartY, 16, 12, sim.Empty)
+	g.blob(l.StartX, l.StartY+4, 26, 16, sim.Empty)
 	l.ShaftX0 = 30 + g.intn(W-80)
 	l.ShaftX1 = l.ShaftX0 + 20
 	l.ShaftY = H - 10
@@ -255,7 +258,7 @@ func (g *gen) deposit(m sim.Mat, r int) {
 	for py := y - r; py <= y+r; py++ {
 		for px := x - r*2; px <= x+r*2; px++ {
 			fx, fy := float64(px-x)/float64(2*r), float64(py-y)/float64(r)
-			if fx*fx+fy*fy < 0.7+0.5*fbm(float64(px)/6+off, float64(py)/6) && isGround(g.w.At(px, py)) {
+			if fx*fx+fy*fy < 0.25+1.3*fbm(float64(px)/5+off, float64(py)/4) && isGround(g.w.At(px, py)) {
 				g.w.Set(px, py, m)
 			}
 		}
@@ -292,6 +295,49 @@ func (g *gen) branch(x, y, dx float64, n, thick int) {
 		y += 1
 		if thick > 1 && i > 6 && g.intn(14) == 0 {
 			g.branch(x, y, dx+(g.float()-0.5)*1.5, n/2, thick-1)
+		}
+	}
+}
+
+// moss grows glowing cushions on cave floors, a few cells thick with tufts
+// on top, and lets strands hang from ceilings. It is the cave's own dim light.
+func (g *gen) moss() {
+	off := g.float() * 300
+	cut := 0.73 - 0.08*g.r.Moss
+	for y := 3; y < H-14; y++ {
+		for x := 3; x < W-3; x++ {
+			m := g.w.At(x, y)
+			if m != sim.Dirt && m != sim.Rock {
+				continue
+			}
+			floor := g.w.At(x, y-1) == sim.Empty
+			ceiling := g.w.At(x, y+1) == sim.Empty
+			if !floor && !ceiling {
+				continue
+			}
+			patch := fbm(float64(x)/18+off, float64(y)/14)
+			if patch < cut || g.float() > g.r.Moss {
+				continue
+			}
+			thick := 1 + int((patch-cut)*30)
+			if floor {
+				for k := 0; k < min(thick, 4); k++ {
+					if t := g.w.At(x, y+k); t == sim.Dirt || t == sim.Rock {
+						g.w.Set(x, y+k, sim.Moss)
+					}
+				}
+				// Tufts.
+				for k := 1; k <= g.intn(1+thick/2) && g.w.At(x, y-k) == sim.Empty; k++ {
+					g.w.Set(x, y-k, sim.Moss)
+				}
+			} else {
+				g.w.Set(x, y, sim.Moss)
+				if g.intn(40) == 0 {
+					for k := 1; k <= 1+g.intn(3) && g.w.At(x, y+k) == sim.Empty; k++ {
+						g.w.Set(x, y+k, sim.Moss)
+					}
+				}
+			}
 		}
 	}
 }

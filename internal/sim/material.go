@@ -22,6 +22,7 @@ const (
 	Wood      // old roots: burn
 	Ember     // glowing ore, what you came for
 	Ash       // what burnt things leave: a light powder
+	Moss      // glows a cool blue-green, and burns
 	numMats
 )
 
@@ -78,6 +79,7 @@ var Table = [numMats]Props{
 	Smoke: {Name: "smoke", Kind: Vapour, Density: 0.5, Spread: 2, Conduct: 0.02, Life: 120},
 	Wood:  {Name: "wood", Kind: Static, Density: 100, Diggable: true, Conduct: 0.08, Ignite: 300, Hard: 0.25},
 	Ember: {Name: "ember", Kind: Static, Density: 100, Diggable: true, Conduct: 0.05, Glow: 0.55, Hard: 2},
+	Moss:  {Name: "glow moss", Kind: Static, Density: 100, Diggable: true, Conduct: 0.05, Ignite: 260, Glow: 0.4, Hard: 0.1},
 	Ash:   {Name: "ash", Kind: Powder, Density: 6, Diggable: true, Conduct: 0.03, Hard: 0.01},
 }
 

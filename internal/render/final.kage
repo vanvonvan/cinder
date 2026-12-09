@@ -1,0 +1,83 @@
+//kage:unit pixels
+
+package main
+
+// The final picture, at the screen's own resolution. src0Pos is a position
+// in cells. Source 0 is the colour of each cell, 1 the lamp light (cells),
+// 2 the glow each cell gives out (cells, stored at half strength), 3 the
+// blurred glow (half the cells' resolution).
+
+var Time float
+var Exposure float
+var Flash float     // a white flash from a blast, 0 to 1
+var Shimmer float   // how far hot air bends the picture, in cells
+var Vignette float
+var Ambient vec3
+var Lamp vec2 // the lamp, in cells of source 0
+
+// bilinear samples source 1 smoothly (sampling is nearest otherwise).
+func light(p vec2) vec3 {
+	o := imageSrc0Origin()
+	sz := imageSrc1Size()
+	q := clamp(p-o-0.5, vec2(0), sz-1.001)
+	f := fract(q)
+	b := floor(q) + o + 0.5
+	a00 := imageSrc1UnsafeAtFromSrc0Pos(b).rgb
+	a10 := imageSrc1UnsafeAtFromSrc0Pos(b + vec2(1, 0)).rgb
+	a01 := imageSrc1UnsafeAtFromSrc0Pos(b + vec2(0, 1)).rgb
+	a11 := imageSrc1UnsafeAtFromSrc0Pos(b + vec2(1, 1)).rgb
+	return mix(mix(a00, a10, f.x), mix(a01, a11, f.x), f.y)
+}
+
+// glow samples source 3, which is half the size, smoothly.
+func glow(p vec2) vec3 {
+	o := imageSrc0Origin()
+	sz := imageSrc3Size()
+	q := clamp((p-o)*0.5-0.5, vec2(0), sz-1.001)
+	f := fract(q)
+	b := floor(q) + o + 0.5
+	a00 := imageSrc3UnsafeAtFromSrc0Pos(b).rgb
+	a10 := imageSrc3UnsafeAtFromSrc0Pos(b + vec2(1, 0)).rgb
+	a01 := imageSrc3UnsafeAtFromSrc0Pos(b + vec2(0, 1)).rgb
+	a11 := imageSrc3UnsafeAtFromSrc0Pos(b + vec2(1, 1)).rgb
+	return mix(mix(a00, a10, f.x), mix(a01, a11, f.x), f.y)
+}
+
+func hash(p vec2) float {
+	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453)
+}
+
+func Fragment(dstPos vec4, src0Pos vec2, color vec4) vec4 {
+	o := imageSrc0Origin()
+	sz := imageSrc0Size()
+	g := glow(src0Pos) * 2.0
+	heat := clamp(dot(g, vec3(0.5, 0.35, 0.15)), 0.0, 1.5)
+	// Hot air wavers.
+	p := src0Pos
+	p.x += sin(p.y*0.9+Time*7.0) * Shimmer * heat
+	p.y += cos(p.x*0.7+Time*5.0) * Shimmer * heat * 0.5
+	cellPos := clamp(floor(p-o)+o+0.5, o+0.5, o+sz-0.5)
+	a := imageSrc0UnsafeAt(cellPos)
+	e := imageSrc2UnsafeAtFromSrc0Pos(cellPos)
+	albedo := a.rgb
+	emit := e.rgb * 2.0
+	// The surface's direction, packed in the spare alphas: (0, 0) is flat.
+	n := vec2(a.a, e.a)*2.0 - 1.0
+	l := light(p)
+	// Faces turned to the lamp catch more of it, faces turned away less.
+	toLamp := Lamp - (cellPos - o)
+	lampSide := clamp(1.0+1.4*dot(n, toLamp/max(length(toLamp), 0.001)), 0.12, 2.4)
+	// Glow comes from where it is brightest: its slope says which way.
+	gs := vec2(dot(glow(p+vec2(2, 0))-glow(p-vec2(2, 0)), vec3(0.4)), dot(glow(p+vec2(0, 2))-glow(p-vec2(0, 2)), vec3(0.4)))
+	glowSide := clamp(1.0+1.6*dot(n, gs/max(length(gs), 0.02))*min(1.0, length(gs)*25.0), 0.2, 2.4)
+	ambSide := 1.0 - 0.35*n.y // a little light from above
+	col := albedo*(l*lampSide+g*2.0*glowSide+Ambient*ambSide) + emit + g*0.5
+	col = col*Exposure*(1.0+Flash*2.0) + Flash*0.06*vec3(1.0, 0.92, 0.8)
+	// Filmic curve (ACES fit).
+	col = clamp((col*(2.51*col+0.03))/(col*(2.43*col+0.59)+0.14), 0.0, 1.0)
+	// Vignette and grain.
+	uv := (dstPos.xy-imageDstOrigin())/imageDstSize() - 0.5
+	col *= 1.0 - Vignette*smoothstep(0.25, 0.8, length(uv*vec2(1.0, 0.8)))
+	col += (hash(dstPos.xy+fract(Time)*91.0) - 0.5) * 0.018
+	return vec4(col, 1)
+}

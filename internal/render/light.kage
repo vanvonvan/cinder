@@ -1,0 +1,41 @@
+//kage:unit pixels
+
+package main
+
+// The drone's lamp: a cone of light with an omni glow around the drone,
+// shadowed by marching from the lamp to each cell through the occlusion map
+// (source 0: alpha 1 for rock, less for water, ice and smoke).
+
+var Lamp vec2  // lamp position, in cells of this image
+var Aim vec2   // unit vector the lamp points along
+var Cone float // cosine of the cone's half-angle
+var Range float
+var Power float
+
+func Fragment(dstPos vec4, src0Pos vec2, color vec4) vec4 {
+	o := imageSrc0Origin()
+	p := dstPos.xy - imageDstOrigin()
+	d := p - Lamp
+	dist := length(d)
+	dir := d / max(dist, 0.001)
+	spot := smoothstep(Cone-0.10, Cone+0.08, dot(dir, Aim))
+	near := 1.0 - smoothstep(3.0, 18.0, dist)
+	amount := max(spot, near*0.5)
+	fall := 1.0 / (1.0 + dist*dist/(Range*Range*0.35))
+	fall *= 1.0 - smoothstep(Range*0.8, Range*1.6, dist)
+	if amount*fall < 0.004 {
+		return vec4(0, 0, 0, 1)
+	}
+	// March towards the lamp, skipping the cell itself so lit faces show.
+	trans := 1.0
+	span := max(dist-1.2, 0.0)
+	for i := 0; i < 40; i++ {
+		t := (float(i) + 0.5) / 40.0
+		q := Lamp + dir*span*t
+		trans *= 1.0 - imageSrc0At(o+q).a*0.97
+	}
+	l := Power * amount * fall * trans
+	// Warm white, slightly cooler at the rim of the cone.
+	c := mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.93, 0.80), spot)
+	return vec4(c*l, 1)
+}

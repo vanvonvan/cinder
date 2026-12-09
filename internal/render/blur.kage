@@ -1,0 +1,34 @@
+//kage:unit pixels
+
+package main
+
+// One direction of a 9-tap Gaussian blur.
+
+var Dir vec2 // step between taps, in pixels
+
+func Fragment(dstPos vec4, src0Pos vec2, color vec4) vec4 {
+	o := imageSrc0Origin()
+	sz := imageSrc0Size()
+	acc := imageSrc0At(src0Pos) * 0.2270
+	w1 := 0.1946
+	w2 := 0.1216
+	w3 := 0.0541
+	w4 := 0.0162
+	for i := 1; i <= 4; i++ {
+		w := w1
+		if i == 2 {
+			w = w2
+		}
+		if i == 3 {
+			w = w3
+		}
+		if i == 4 {
+			w = w4
+		}
+		off := Dir * float(i)
+		a := clamp(src0Pos+off, o+0.5, o+sz-0.5)
+		b := clamp(src0Pos-off, o+0.5, o+sz-0.5)
+		acc += (imageSrc0UnsafeAt(a) + imageSrc0UnsafeAt(b)) * w
+	}
+	return acc
+}
