@@ -10,6 +10,8 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 
+	"github.com/vanvonvan/cinder/internal/sound"
+	"github.com/vanvonvan/cinder/internal/speaker"
 	"github.com/vanvonvan/cinder/internal/ui"
 )
 
@@ -21,7 +23,13 @@ func main() {
 		fmt.Println("Cinder", Version)
 		return
 	}
-	app := ui.NewApp(uint64(time.Now().UnixNano()))
+	seed := uint64(time.Now().UnixNano())
+	engine := sound.New(seed)
+	var p ui.Player = engine
+	if err := speaker.Start(engine, sound.Rate, "Cinder"); err != nil {
+		p = nil // no sound device: play silently
+	}
+	app := ui.NewApp(seed, p)
 	if err := ebiten.RunGame(app); err != nil {
 		log.Fatal(err)
 	}

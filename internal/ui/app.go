@@ -11,18 +11,24 @@ import (
 
 // App is the whole program as Ebitengine sees it.
 type App struct {
+	ears  ears
 	run   *game.Run
 	r     *render.Renderer
 	seed  uint64
 	scale float64
+	muted bool
 }
 
 // NewApp starts a run from seed.
-func NewApp(seed uint64) *App {
+func NewApp(seed uint64, p Player) *App {
 	ebiten.SetWindowTitle("Cinder")
 	ebiten.SetWindowSize(1440, 900)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
-	a := &App{seed: seed, r: render.New()}
+	if p == nil {
+		p = silent{}
+	}
+	a := &App{seed: seed, r: render.New(), ears: ears{p: p}}
+	p.SetMaster(0.8)
 	a.run = game.NewRun(seed)
 	a.r.Cut()
 	return a
@@ -60,6 +66,14 @@ func (a *App) Update() error {
 		Throw: inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) || justPressed(ebiten.KeyQ),
 		Frost: pressed(ebiten.KeyE, ebiten.KeyShiftLeft, ebiten.KeyShiftRight),
 	}
+	if justPressed(ebiten.KeyM) {
+		a.muted = !a.muted
+		if a.muted {
+			a.ears.p.SetMaster(0)
+		} else {
+			a.ears.p.SetMaster(0.8)
+		}
+	}
 	switch a.run.State {
 	case game.Cleared:
 		if justPressed(ebiten.KeyEnter, ebiten.KeySpace) {
@@ -75,6 +89,7 @@ func (a *App) Update() error {
 	}
 	a.run.Step(in)
 	a.r.Step(a.run, in)
+	a.ears.hear(a.run, in, a.r)
 	return nil
 }
 
