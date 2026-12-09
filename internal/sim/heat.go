@@ -116,7 +116,7 @@ func (w *World) flameNear(x, y int) {
 
 func (w *World) event(k EventKind, x, y int, s float32) {
 	if len(w.Events) < 512 {
-		w.Events = append(w.Events, Event{k, x, y, s})
+		w.Events = append(w.Events, Event{Kind: k, X: x, Y: y, Strength: s})
 	}
 }
 
@@ -165,6 +165,9 @@ var around = [4][2]int{{0, -1}, {1, 0}, {0, 1}, {-1, 0}}
 // fire, broken rock falls as sand, and everything nearby heats up.
 func (w *World) Explode(cx, cy, r int, force float32) {
 	w.event(Exploded, cx, cy, force*float32(r)/8)
+	if n := len(w.Events); n > 0 && w.Events[n-1].Kind == Exploded {
+		w.Events[n-1].R = r
+	}
 	for y := cy - r - 2; y <= cy+r+2; y++ {
 		for x := cx - r - 2; x <= cx+r+2; x++ {
 			if !w.In(x, y) {

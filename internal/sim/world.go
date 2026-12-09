@@ -36,6 +36,7 @@ type Event struct {
 	Kind     EventKind
 	X, Y     int
 	Strength float32
+	R        int // the radius of a blast
 }
 
 // New makes an empty world at room temperature. The seed fixes every random
