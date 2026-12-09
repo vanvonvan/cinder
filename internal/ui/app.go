@@ -117,7 +117,7 @@ func (a *App) keys() Keys {
 		Right: pressed(ebiten.KeyD, ebiten.KeyArrowRight),
 		AimX:  wx, AimY: wy,
 		Drill: ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft),
-		Throw: inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) || justPressed(ebiten.KeyQ),
+		Throw: inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) || justPressed(ebiten.KeyQ) && !pressed(ebiten.KeyMeta, ebiten.KeyControl),
 		Frost: pressed(ebiten.KeyE, ebiten.KeyShiftLeft, ebiten.KeyShiftRight),
 	}
 	return k
@@ -131,7 +131,7 @@ func repeat(key ebiten.Key) bool {
 
 // Update reads the keys and mouse and plays one tick.
 func (a *App) Update() error {
-	if ebiten.IsWindowBeingClosed() {
+	if ebiten.IsWindowBeingClosed() || pressed(ebiten.KeyMeta) && justPressed(ebiten.KeyQ) {
 		a.close()
 		return ebiten.Termination
 	}

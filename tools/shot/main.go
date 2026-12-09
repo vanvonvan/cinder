@@ -5,6 +5,7 @@
 //	go run ./tools/shot -out build/shots lava blast just these
 //	go run ./tools/shot -perf lava                  time a frame at Retina size
 //	go run ./tools/shot title shop over             the game's screens
+//	go run ./tools/shot -out assets icon banner     the icon and banner
 package main
 
 import (
@@ -194,6 +195,19 @@ func (h *host) Update() error {
 		names = h.only
 	}
 	for _, name := range names {
+		if art, ok := map[string][3]int{"icon": {1024, 1024}, "banner": {2400, 720}, "social-preview": {1280, 640}}[name]; ok {
+			img := ebiten.NewImage(art[0], art[1])
+			if name == "icon" {
+				ui.PaintIcon(img)
+			} else {
+				ui.PaintBanner(img)
+			}
+			if err := save(img, filepath.Join(h.out, name+".png")); err != nil {
+				h.err = err
+				return ebiten.Termination
+			}
+			continue
+		}
 		if slices.Contains(ui.Stages, name) {
 			img := ebiten.NewImage(h.w, h.h)
 			if err := ui.Stage(name, img); err != nil {

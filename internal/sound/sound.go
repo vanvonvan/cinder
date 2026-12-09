@@ -223,7 +223,7 @@ func (e *Engine) beds6(lv [6]float64) (float64, float64) {
 	// Lava: a deep rumble, with slow bubbles.
 	if lv[4] > 0.001 {
 		low, _ := e.lavaF.next(e.lavaN.next(e.r.white()))
-		s := low * 0.3 * lv[4]
+		s := low * 0.13 * lv[4]
 		e.bubble -= 1
 		if e.bubble <= 0 {
 			e.bubble = Rate * (0.15 + e.r.float()*0.8)
