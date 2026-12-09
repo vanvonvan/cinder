@@ -15,6 +15,7 @@ const (
 	Cleared       // reached the shaft: time for the shop
 	Won           // cleared the last depth
 	Dead
+	Scenery // a cave to look at, with no drone: behind the title
 )
 
 // What the game tells the screen and the speakers about.
@@ -89,6 +90,64 @@ func (r *Run) enter(depth int) {
 	r.State = Playing
 	r.Ticks = 0
 }
+
+// NewScenery makes a cave to look at rather than play: a deep level with no
+// drone, centred where it glows most. It sits behind the title.
+func NewScenery(seed uint64, depth int) *Run {
+	r := &Run{Seed: seed}
+	r.enter(depth)
+	r.Wisps = nil
+	r.State = Scenery
+	w := r.Level.World
+	best, bx, by := -1.0, r.Drone.X, r.Drone.Y
+	for y := 60; y < cave.H-60; y += 10 {
+		for x := 70; x < cave.W-70; x += 10 {
+			glow := 0.0
+			for dy := -50; dy <= 50; dy += 5 {
+				for dx := -60; dx <= 60; dx += 5 {
+					switch w.At(x+dx, y+dy) {
+					case sim.Lava:
+						glow += 1
+					case sim.Moss, sim.Ember:
+						glow += 0.6
+					case sim.Empty:
+						glow += 0.08
+					}
+				}
+			}
+			if glow > best {
+				best, bx, by = glow, float64(x), float64(y)
+			}
+		}
+	}
+	r.Drone.X, r.Drone.Y = bx, by
+	return r
+}
+
+// Idle keeps the cave alive when nobody flies: after a depth is cleared,
+// once the drone is lost, and behind the title. Charges in the air still
+// fall and go off.
+func (r *Run) Idle() {
+	r.Notes = r.Notes[:0]
+	w := r.Level.World
+	r.stepCharges(w)
+	y0, y1 := r.Band()
+	w.Step(y0, y1)
+	if r.State == Dead || r.State == Scenery {
+		r.listen(w)
+	}
+}
+
+// Abandon ends the run where it stands.
+func (r *Run) Abandon() {
+	if r.State == Playing || r.State == Cleared {
+		r.State = Dead
+		r.cause = "Abandoned"
+	}
+}
+
+// Seconds is the time the run has been played.
+func (r *Run) Seconds() int { return int(float64(r.Total) * Tick) }
 
 // Cause says what destroyed the drone, in a few words.
 func (r *Run) Cause() string { return r.cause }

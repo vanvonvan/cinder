@@ -405,3 +405,70 @@ func TestBlastThrowsTheDrone(t *testing.T) {
 		t.Fatal("bad position")
 	}
 }
+
+func TestSceneryHasNoDroneAndGlows(t *testing.T) {
+	r := NewScenery(7, 6)
+	if r.State != Scenery || len(r.Wisps) != 0 {
+		t.Fatal("scenery has no drone and no wisps")
+	}
+	w := r.Level.World
+	hot := 0
+	for dy := -60; dy <= 60; dy++ {
+		for dx := -80; dx <= 80; dx++ {
+			if m := w.At(int(r.Drone.X)+dx, int(r.Drone.Y)+dy); m == sim.Lava || m == sim.Moss {
+				hot++
+			}
+		}
+	}
+	if hot < 50 {
+		t.Fatalf("the view should be on something glowing, found %d cells", hot)
+	}
+	r.Step(Input{Up: true})
+	if r.Ticks != 0 {
+		t.Fatal("scenery can't be flown")
+	}
+	r.Idle()
+}
+
+func TestIdleKeepsTheWorldGoing(t *testing.T) {
+	r := room(60.5, 97.5)
+	r.Level.World.Set(30, 50, sim.Sand)
+	r.State = Cleared
+	for range 30 {
+		r.Idle()
+	}
+	if r.Level.World.At(30, 50) == sim.Sand {
+		t.Fatal("sand should still fall after the depth is cleared")
+	}
+}
+
+func TestIdleChargesStillGoOff(t *testing.T) {
+	r := room(60.5, 97.5)
+	r.Charges = []Charge{{X: 30, Y: 90, Fuse: 3}}
+	r.State = Dead
+	boomed := false
+	for range 10 {
+		r.Idle()
+		for _, n := range r.Notes {
+			boomed = boomed || n.What == Boom
+		}
+	}
+	if !boomed {
+		t.Fatal("a charge thrown before the end should still go off")
+	}
+}
+
+func TestAbandon(t *testing.T) {
+	r := room(60.5, 97.5)
+	r.Total = 600
+	r.Abandon()
+	if r.State != Dead || r.Cause() != "Abandoned" || r.Seconds() != 10 {
+		t.Fatal("abandoning ends the run")
+	}
+	r2 := room(60.5, 97.5)
+	r2.State = Won
+	r2.Abandon()
+	if r2.State != Won {
+		t.Fatal("a won run stays won")
+	}
+}

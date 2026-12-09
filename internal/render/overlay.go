@@ -71,7 +71,7 @@ func (r *Renderer) drawOverlay(dst *ebiten.Image, run *game.Run) {
 			circle(dst, x+s*0.42*u+ex, y-0.1*u+ey, 0.2*u, rgba(0.25, 0.06, 0.02, 1), false)
 		}
 	}
-	if run.State == game.Dead {
+	if run.State == game.Dead || run.State == game.Scenery {
 		return
 	}
 	sx, sy := r.ToScreen(d.X, d.Y)

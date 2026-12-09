@@ -363,6 +363,10 @@ func (r *Renderer) lamp(run *game.Run, top int) {
 		ax, ay = 0, 1
 	}
 	rng := 70 * run.Up.LampRange()
+	power := float32(1.8)
+	if run.State == game.Dead || run.State == game.Scenery {
+		power = 0 // the lamp went with the drone
+	}
 	op := &ebiten.DrawRectShaderOptions{}
 	op.Images[0] = r.occ
 	op.Uniforms = map[string]any{
@@ -370,7 +374,7 @@ func (r *Renderer) lamp(run *game.Run, top int) {
 		"Aim":   []float32{float32(ax), float32(ay)},
 		"Cone":  float32(math.Cos(0.62)),
 		"Range": float32(rng),
-		"Power": float32(1.8),
+		"Power": power,
 	}
 	r.light.DrawRectShader(cols, r.vh, shaders.light, op)
 	r.lampX, r.lampY = float32(d.X-float64(r.left)), float32(d.Y-float64(top))

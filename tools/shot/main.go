@@ -4,6 +4,7 @@
 //	go run ./tools/shot -out build/shots            every scene
 //	go run ./tools/shot -out build/shots lava blast just these
 //	go run ./tools/shot -perf lava                  time a frame at Retina size
+//	go run ./tools/shot title shop over             the game's screens
 package main
 
 import (
@@ -24,6 +25,7 @@ import (
 	"github.com/vanvonvan/cinder/internal/game"
 	"github.com/vanvonvan/cinder/internal/render"
 	"github.com/vanvonvan/cinder/internal/sim"
+	"github.com/vanvonvan/cinder/internal/ui"
 )
 
 type host struct {
@@ -192,6 +194,18 @@ func (h *host) Update() error {
 		names = h.only
 	}
 	for _, name := range names {
+		if slices.Contains(ui.Stages, name) {
+			img := ebiten.NewImage(h.w, h.h)
+			if err := ui.Stage(name, img); err != nil {
+				h.err = err
+				return ebiten.Termination
+			}
+			if err := save(img, filepath.Join(h.out, "ui-"+name+".png")); err != nil {
+				h.err = err
+				return ebiten.Termination
+			}
+			continue
+		}
 		if !slices.Contains(scenes, name) {
 			h.err = fmt.Errorf("no scene %q; scenes are %v", name, scenes)
 			return ebiten.Termination

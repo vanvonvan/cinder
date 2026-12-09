@@ -2,35 +2,53 @@
 package ui
 
 import (
+	"math/rand/v2"
+	"time"
+
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	"github.com/vanvonvan/cinder/internal/game"
 	"github.com/vanvonvan/cinder/internal/render"
+	"github.com/vanvonvan/cinder/internal/sound"
+	"github.com/vanvonvan/cinder/internal/store"
 )
 
 // App is the whole program as Ebitengine sees it.
 type App struct {
-	ears  ears
-	run   *game.Run
-	r     *render.Renderer
-	seed  uint64
-	scale float64
-	muted bool
+	f         *flow
+	ears      ears
+	r         *render.Renderer
+	scale     float64
+	lastLevel any
+	lastMX    int
+	lastMY    int
+	full      bool
+	typed     []rune
 }
 
-// NewApp starts a run from seed.
-func NewApp(seed uint64, p Player) *App {
+// NewApp opens the game. st holds the settings and best runs; p plays the
+// sound, or is nil for silence. startErr, if any, is shown on the title.
+func NewApp(st *store.Store, p Player, startErr error) *App {
 	ebiten.SetWindowTitle("Cinder")
-	ebiten.SetWindowSize(1440, 900)
+	w, h := 1440, 900
+	if st.Width > 0 && st.Height > 0 {
+		w, h = st.Width, st.Height
+	}
+	ebiten.SetWindowSize(w, h)
+	ebiten.SetWindowSizeLimits(800, 500, -1, -1)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
+	ebiten.SetWindowClosingHandled(true)
 	if p == nil {
 		p = silent{}
 	}
-	a := &App{seed: seed, r: render.New(), ears: ears{p: p}}
-	p.SetMaster(0.8)
-	a.run = game.NewRun(seed)
-	a.r.Cut()
+	f := newFlow(st, time.Now, func() uint64 { return rand.Uint64N(2176782336) }) // six seed letters
+	if startErr != nil {
+		f.saveErr = startErr.Error()
+	}
+	a := &App{f: f, r: render.New(), ears: ears{p: p}}
+	a.full = st.Fullscreen
+	ebiten.SetFullscreen(a.full)
 	return a
 }
 
@@ -52,11 +70,47 @@ func justPressed(keys ...ebiten.Key) bool {
 	return false
 }
 
-// Update reads the keys and mouse and plays one tick.
-func (a *App) Update() error {
+// keys reads this tick's input.
+func (a *App) keys() Keys {
 	mx, my := ebiten.CursorPosition()
-	wx, wy := a.r.ToWorld(float64(mx)*a.scale, float64(my)*a.scale)
-	in := game.Input{
+	sx, sy := float64(mx)*a.scale, float64(my)*a.scale
+	wx, wy := a.r.ToWorld(sx, sy)
+	typing := a.f.screen == scSeed
+	k := Keys{
+		Up:      justPressed(ebiten.KeyArrowUp) || !typing && justPressed(ebiten.KeyW),
+		Down:    justPressed(ebiten.KeyArrowDown) || !typing && justPressed(ebiten.KeyS),
+		Left:    justPressed(ebiten.KeyArrowLeft) || !typing && justPressed(ebiten.KeyA),
+		Right:   justPressed(ebiten.KeyArrowRight) || !typing && justPressed(ebiten.KeyD),
+		Confirm: justPressed(ebiten.KeyEnter, ebiten.KeyNumpadEnter) || !typing && justPressed(ebiten.KeySpace),
+		Back:    justPressed(ebiten.KeyEscape) || !typing && justPressed(ebiten.KeyP),
+		Mute:    !typing && justPressed(ebiten.KeyM),
+		Full: justPressed(ebiten.KeyF11) ||
+			pressed(ebiten.KeyAlt) && justPressed(ebiten.KeyEnter) ||
+			pressed(ebiten.KeyMeta) && pressed(ebiten.KeyControl) && justPressed(ebiten.KeyF),
+		Erase:   inpututil.IsKeyJustPressed(ebiten.KeyBackspace) || repeat(ebiten.KeyBackspace),
+		MX:      sx,
+		MY:      sy,
+		Moved:   mx != a.lastMX || my != a.lastMY,
+		Click:   inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
+		Focused: ebiten.IsFocused(),
+	}
+	if k.Full {
+		k.Confirm = false
+	}
+	for i, key := range []ebiten.Key{ebiten.Key1, ebiten.Key2, ebiten.Key3, ebiten.Key4, ebiten.Key5, ebiten.Key6, ebiten.Key7, ebiten.Key8, ebiten.Key9} {
+		if justPressed(key) {
+			k.Number = i + 1
+		}
+	}
+	a.typed = ebiten.AppendInputChars(a.typed[:0])
+	k.Typed = a.typed
+	if a.f.screen == scHelp {
+		// Any key moves on from the controls.
+		k.Confirm = k.Confirm || len(inpututil.AppendJustPressedKeys(nil)) > 0
+		k.Click = k.Click || inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight)
+	}
+	a.lastMX, a.lastMY = mx, my
+	k.Play = game.Input{
 		Up:    pressed(ebiten.KeyW, ebiten.KeyArrowUp),
 		Down:  pressed(ebiten.KeyS, ebiten.KeyArrowDown),
 		Left:  pressed(ebiten.KeyA, ebiten.KeyArrowLeft),
@@ -66,36 +120,69 @@ func (a *App) Update() error {
 		Throw: inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) || justPressed(ebiten.KeyQ),
 		Frost: pressed(ebiten.KeyE, ebiten.KeyShiftLeft, ebiten.KeyShiftRight),
 	}
-	if justPressed(ebiten.KeyM) {
-		a.muted = !a.muted
-		if a.muted {
-			a.ears.p.SetMaster(0)
-		} else {
-			a.ears.p.SetMaster(0.8)
-		}
+	return k
+}
+
+// repeat is true now and then while a key is held, like typing.
+func repeat(key ebiten.Key) bool {
+	d := inpututil.KeyPressDuration(key)
+	return d > 30 && d%4 == 0
+}
+
+// Update reads the keys and mouse and plays one tick.
+func (a *App) Update() error {
+	if ebiten.IsWindowBeingClosed() {
+		a.close()
+		return ebiten.Termination
 	}
-	switch a.run.State {
-	case game.Cleared:
-		if justPressed(ebiten.KeyEnter, ebiten.KeySpace) {
-			a.run.Descend()
-			a.r.Cut()
-		}
-	case game.Dead, game.Won:
-		if justPressed(ebiten.KeyEnter, ebiten.KeySpace) {
-			a.seed++
-			a.run = game.NewRun(a.seed)
-			a.r.Cut()
-		}
+	return a.advance(a.keys())
+}
+
+// advance plays one tick with the given input.
+func (a *App) advance(k Keys) error {
+	f := a.f
+	f.update(k)
+	if f.quit {
+		a.close()
+		return ebiten.Termination
 	}
-	a.run.Step(in)
-	a.r.Step(a.run, in)
-	a.ears.hear(a.run, in, a.r)
+	if f.fullWant != a.full {
+		a.full = f.fullWant
+		ebiten.SetFullscreen(a.full)
+	}
+	a.ears.p.SetMaster(f.volume())
+	run := f.scene()
+	if run.Level != a.lastLevel {
+		a.lastLevel = run.Level
+		a.r.Cut()
+	}
+	in := k.Play
+	if f.screen != scPlay || run.State != game.Playing {
+		in = game.Input{AimX: run.Drone.X, AimY: run.Drone.Y + 10}
+	}
+	if f.screen != scPause {
+		a.r.Step(run, in)
+		a.ears.hear(run, in, a.r)
+	} else {
+		a.ears.p.SetBeds(sound.Beds{})
+	}
 	return nil
 }
 
-// Draw paints the cave.
+// close remembers the window size before the program ends.
+func (a *App) close() {
+	if !a.full {
+		a.f.st.Width, a.f.st.Height = ebiten.WindowSize()
+	}
+	a.f.save()
+}
+
+// Draw paints the cave and the screen on top of it.
 func (a *App) Draw(screen *ebiten.Image) {
-	a.r.Draw(screen, a.run)
+	b := screen.Bounds()
+	a.f.w, a.f.h = float64(b.Dx()), float64(b.Dy())
+	a.r.Draw(screen, a.f.scene())
+	a.drawScreens(screen)
 }
 
 // LayoutF asks for every pixel the display has.
