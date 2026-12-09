@@ -111,7 +111,7 @@ func newScene(seed uint64, depth int) *scene {
 	return s
 }
 
-var scenes = []string{"start", "drill", "lava", "blast", "water", "deep"}
+var scenes = []string{"start", "drill", "lava", "blast", "water", "deep", "wisps"}
 
 func (h *host) play(name string) *scene {
 	switch name {
@@ -155,6 +155,19 @@ func (h *host) play(name string) *scene {
 		}
 		s.aim(10, 25)
 		s.hover(50)
+		return s
+	case "wisps":
+		s := newScene(6, 6)
+		// Bring the wisps close, as if they had found the drone.
+		for i := range s.run.Wisps {
+			if i < 3 {
+				s.run.Wisps[i].X = s.run.Drone.X + 18 + float64(i)*9
+				s.run.Wisps[i].Y = s.run.Drone.Y + 4 - float64(i)*5
+				s.run.Wisps[i].Hunting = true
+			}
+		}
+		s.aim(25, 2)
+		s.hover(12)
 		return s
 	case "deep":
 		s := newScene(9, 10)

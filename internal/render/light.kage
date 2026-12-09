@@ -21,7 +21,7 @@ func Fragment(dstPos vec4, src0Pos vec2, color vec4) vec4 {
 	spot := smoothstep(Cone-0.10, Cone+0.08, dot(dir, Aim))
 	near := 1.0 - smoothstep(3.0, 18.0, dist)
 	amount := max(spot, near*0.5)
-	fall := 1.0 / (1.0 + dist*dist/(Range*Range*0.35))
+	fall := 1.0 / (1.0 + dist*dist/(Range*Range*0.7))
 	fall *= 1.0 - smoothstep(Range*0.8, Range*1.6, dist)
 	if amount*fall < 0.004 {
 		return vec4(0, 0, 0, 1)

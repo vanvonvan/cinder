@@ -81,8 +81,30 @@ func (r *Renderer) particles(run *game.Run, in game.Input) {
 				life: 10 + r.rand()*10, kind: mist})
 		}
 	}
+	for _, k := range run.Wisps {
+		if r.rand() < 0.7 {
+			r.spawn(particle{x: k.X + (r.rand()-0.5)*2, y: k.Y + (r.rand()-0.5)*2, vx: -k.VX*0.3 + (r.rand()-0.5)*0.2, vy: -0.25 - r.rand()*0.3,
+				life: 8 + r.rand()*12, kind: spark})
+		}
+	}
 	for _, n := range run.Notes {
 		switch n.What {
+		case game.Landed:
+			for range int(4 + 6*n.Strength) {
+				r.spawn(particle{x: n.X + (r.rand()-0.5)*5, y: n.Y - 0.5, vx: (r.rand() - 0.5) * 1.4, vy: -r.rand() * 0.5,
+					life: 15 + r.rand()*15, kind: grit, col: cDirt.mul(0.9 + 0.5*float32(r.rand()))})
+			}
+		case game.WispBurst:
+			for range 40 {
+				a := r.rand() * 2 * math.Pi
+				sp := 0.5 + r.rand()*2
+				r.spawn(particle{x: n.X, y: n.Y, vx: math.Cos(a) * sp, vy: math.Sin(a)*sp - 0.5, life: 15 + r.rand()*25, kind: spark})
+			}
+		case game.WispDied:
+			for range 18 {
+				a := r.rand() * 2 * math.Pi
+				r.spawn(particle{x: n.X, y: n.Y, vx: math.Cos(a) * 0.5, vy: math.Sin(a)*0.5 - 0.3, life: 20 + r.rand()*20, kind: mist})
+			}
 		case game.Boom:
 			k := int(30 + 40*n.Strength)
 			for range k {
@@ -152,6 +174,30 @@ func (r *Renderer) particles(run *game.Run, in game.Input) {
 		keep = append(keep, p)
 	}
 	r.parts = keep
+}
+
+// addWisps paints each wisp's fire into the glow, so it lights the cave.
+func (r *Renderer) addWisps(run *game.Run, top int) {
+	for _, k := range run.Wisps {
+		flick := float32(0.8 + 0.3*math.Sin(r.Time*23+k.X))
+		hot := float32(1100)
+		if k.Hunting {
+			hot = 1450
+		}
+		for oy := -2; oy <= 2; oy++ {
+			for ox := -2; ox <= 2; ox++ {
+				d2 := ox*ox + oy*oy
+				if d2 > 2 {
+					continue
+				}
+				x, y := int(math.Floor(k.X))+ox-r.left, int(math.Floor(k.Y))+oy-top
+				if x < 0 || x >= cols || y < 0 || y >= r.vh {
+					continue
+				}
+				addEmit(r.pe, (y*cols+x)*4, blackbody(hot-float32(d2)*150).mul(0.7*flick*float32(k.Heat)))
+			}
+		}
+	}
 }
 
 // addParticles paints the particles into the cell images: glowing ones add

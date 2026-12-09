@@ -34,6 +34,10 @@ const (
 	Escaped // reached the shaft
 	Wrecked // the drone was destroyed
 	Buried
+	WispSaw   // a wisp spotted the drone
+	WispBurst // a wisp reached the drone
+	WispDied  // a wisp was put out
+	Landed    // the drone hit the ground hard
 )
 
 // Note is one happening, where it happened, and how strong it was.
@@ -50,6 +54,7 @@ type Run struct {
 	Level   *cave.Level
 	Drone   Drone
 	Charges []Charge
+	Wisps   []Wisp
 	State   State
 	Up      Upgrades
 	Embers  int // in the bank, to spend
@@ -80,6 +85,7 @@ func (r *Run) enter(depth int) {
 	}
 	r.Drone.Hull = min(hull, r.Drone.MaxHull)
 	r.Charges = nil
+	r.spawnWisps(r.Seed)
 	r.State = Playing
 	r.Ticks = 0
 }
@@ -103,7 +109,11 @@ func (r *Run) Step(in Input) {
 	r.Total++
 	w := r.Level.World
 	d := &r.Drone
+	fall := d.VY
 	d.fly(w, in)
+	if fall > 1.0 && d.VY == 0 && !d.Buried {
+		r.note(Landed, d.X, d.Y+half, fall)
+	}
 	if d.Buried && !r.buried {
 		r.note(Buried, d.X, d.Y, 1)
 	}
@@ -142,6 +152,7 @@ func (r *Run) Step(in Input) {
 		r.note(Thrown, d.X, d.Y, 1)
 	}
 	r.stepCharges(w)
+	r.stepWisps()
 	// The world.
 	y0, y1 := r.Band()
 	w.Step(y0, y1)
@@ -219,6 +230,7 @@ func (r *Run) listen(w *sim.World) {
 		switch e.Kind {
 		case sim.Exploded:
 			r.note(Boom, x, y, float64(e.Strength))
+			r.blastWisps(x, y, e.R)
 			reach := float64(e.R) * 1.6
 			if dist < reach {
 				dmg := 55 * float64(e.Strength) * (1 - dist/reach) * r.Up.Armour()

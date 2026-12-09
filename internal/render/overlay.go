@@ -53,6 +53,24 @@ func (r *Renderer) drawOverlay(dst *ebiten.Image, run *game.Run) {
 			circle(dst, x, y, 0.35*u, rgba(1, 0.5, 0.4, 1), false)
 		}
 	}
+	for _, k := range run.Wisps {
+		x, y := r.ToScreen(k.X, k.Y)
+		fl := 0.85 + 0.25*math.Sin(r.Time*19+k.Y)
+		rad := (1.5 + 0.25*math.Sin(r.Time*11+k.X)) * u * k.Heat
+		glowDot(dst, x, y, rad*2.6, 1, 0.45, 0.12, 0.8*fl)
+		circle(dst, x, y, rad, rgba(1, 0.62, 0.22, 1), false)
+		circle(dst, x, y-0.2*u, rad*0.62, rgba(1, 0.93, 0.7, 1), false)
+		// Eyes, turned to the drone when it hunts.
+		ex, ey := 0.0, 0.0
+		if k.Hunting {
+			dx, dy := d.X-k.X, d.Y-k.Y
+			l := math.Max(0.1, math.Hypot(dx, dy))
+			ex, ey = dx/l*0.35*u, dy/l*0.35*u
+		}
+		for _, s := range []float64{-1, 1} {
+			circle(dst, x+s*0.42*u+ex, y-0.1*u+ey, 0.2*u, rgba(0.25, 0.06, 0.02, 1), false)
+		}
+	}
 	if run.State == game.Dead {
 		return
 	}

@@ -220,6 +220,11 @@ func (r *Renderer) Step(run *game.Run, in game.Input) {
 			r.flash = math.Max(r.flash, 0.5*k)
 		case game.Hurt:
 			r.shake = math.Max(r.shake, math.Min(4, 1+n.Strength))
+		case game.Landed:
+			r.shake = math.Max(r.shake, math.Min(3, n.Strength*1.5))
+		case game.WispBurst:
+			r.shake = math.Max(r.shake, 5)
+			r.flash = math.Max(r.flash, 0.15)
 		}
 	}
 	r.shake *= 0.88
@@ -242,6 +247,7 @@ func (r *Renderer) Draw(screen *ebiten.Image, run *game.Run) {
 	r.left = left
 	r.paintCells(run.Level.World, top)
 	r.addParticles(top)
+	r.addWisps(run, top)
 	r.albedo.WritePixels(r.pa)
 	r.emit.WritePixels(r.pe)
 	r.occ.WritePixels(r.po)
@@ -364,7 +370,7 @@ func (r *Renderer) lamp(run *game.Run, top int) {
 		"Aim":   []float32{float32(ax), float32(ay)},
 		"Cone":  float32(math.Cos(0.62)),
 		"Range": float32(rng),
-		"Power": float32(1.25),
+		"Power": float32(1.8),
 	}
 	r.light.DrawRectShader(cols, r.vh, shaders.light, op)
 	r.lampX, r.lampY = float32(d.X-float64(r.left)), float32(d.Y-float64(top))
@@ -426,11 +432,11 @@ func (r *Renderer) compose(screen *ebiten.Image, top int) {
 	op.Images = [4]*ebiten.Image{r.albedo, r.light, r.emit, r.half}
 	op.Uniforms = map[string]any{
 		"Time":     float32(r.Time),
-		"Exposure": float32(1.15 * r.fade),
+		"Exposure": float32(1.35 * r.fade),
 		"Flash":    float32(r.flash),
 		"Shimmer":  float32(0.35),
 		"Vignette": float32(0.55),
-		"Ambient":  []float32{0.16, 0.18, 0.25},
+		"Ambient":  []float32{0.19, 0.21, 0.29},
 		"Lamp":     []float32{r.lampX, r.lampY},
 	}
 	screen.Fill(cBlack)

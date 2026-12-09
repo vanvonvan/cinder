@@ -15,7 +15,7 @@ func mixc(a, b rgb, t float32) rgb { return a.add(b.add(a.mul(-1)).mul(t)) }
 
 // Base colours.
 var (
-	cBack   = rgb{0.050, 0.055, 0.080}
+	cBack   = rgb{0.075, 0.078, 0.105}
 	cRock   = rgb{0.36, 0.38, 0.45}
 	cDirt   = rgb{0.46, 0.31, 0.19}
 	cSand   = rgb{0.70, 0.56, 0.34}
